@@ -8,6 +8,48 @@ Mac, there is no account, there is no cloud.
 
 ![WhisperFlow main window](docs/images/main-window.png)
 
+**MIT licensed** · 3 MB · native Swift · no Electron
+
+## How it compares
+
+There are excellent free options now, and picking one is a legitimate question.
+The most relevant is [Amical](https://github.com/amicalhq/amical): a mature,
+cross-platform project with far more features than this one. Here is the honest
+picture as of late 2026.
+
+| | WhisperFlow | [Amical](https://github.com/amicalhq/amical) |
+|---|---|---|
+| Licence | MIT | MIT |
+| Platform | macOS | macOS, Windows, iOS, Android |
+| Built with | Swift + AppKit (native) | Electron + React |
+| App size | **3 MB** | ~214 MB |
+| Memory at rest | **21 MB** | Electron baseline (hundreds of MB) |
+| Speech models | Whisper (large-v3-turbo) | **Whisper + Parakeet v3** |
+| Languages | 99 (Whisper) | 99 (Whisper), 25 (Parakeet) |
+| Push-to-talk | ✅ `fn` | ✅ |
+| Hands-free (hold nothing) | ✅ `fn`+`Space` | ✅ |
+| VAD (skip silence) | ✅ optional, Silero | ✅ |
+| Custom vocabulary / replacements | ✅ | ✅ |
+| Snippets, per-app formatting | ❌ | ✅ |
+| Notes, replay history | ❌ | ✅ |
+| Installer | `.dmg` (unsigned) | signed installer + Homebrew |
+| Maturity | hobby project | 1.6k stars, 16 contributors |
+
+**Where WhisperFlow wins:** it is a native app. It starts in about a second, idles
+at 21 MB and 0% CPU, ships in 3 MB, and has no Node runtime, no bundled Chromium
+and no build toolchain beyond Xcode's command line tools. Nothing in the dictation
+path is a web view.
+
+**Where Amical wins:** almost everything else. More models (Parakeet is much
+faster for European languages), per-app formatting, snippets, notes, replay, a
+signed installer, Windows support and a real team behind it.
+
+If you want a finished product that just works, install Amical. If you want a
+small, hackable, fully native dictation tool you can read end to end in an
+afternoon, this is that.
+
+---
+
 ```
 hold fn ──► record ──► local whisper.cpp ──► [optional cleanup] ──► type the text
                                                               └──► panel (if it fails)
@@ -125,6 +167,9 @@ are granted:
 ## Usage
 
 - **Hold `fn`** and speak. On release it transcribes and types.
+- **`fn` + `Space`** for hands-free: let go of both keys and keep talking. Press
+  `fn`+`Space` again (or `Escape`) to stop and transcribe. The pill switches to a
+  "plus" mic icon and the timer keeps running.
 - **Click** the icon → the main window.
 - **Right click** → menu: text cleanup, permissions, log, data folder, quit.
 
@@ -203,6 +248,52 @@ another `.gguf` and restart.
 > tries it first and uses it when present (it's faster than llama.cpp); otherwise
 > it falls back to llama.cpp.
 
+## Teaching it your words
+
+Whisper gets product names and surnames wrong. Map the spoken form to the written
+one once, in `config.json`:
+
+```json
+"replacements": {
+  "whisper flow": "WhisperFlow",
+  "wispr flow": "WhisperFlow",
+  "jipi": "API",
+  "magic log": "MagicLog"
+}
+```
+
+- Whole-word and case-insensitive: `WhisperFlowPro` is left alone.
+- Longer keys are applied first, so `"whisper flow pro"` wins over `"whisper flow"`.
+- Runs *before* the cleanup pass, so the LLM sees the corrected names.
+
+## Skipping silence (VAD)
+
+Dictations often start with dead air. Silero VAD trims it before transcription:
+
+```json
+"vadEnabled": true
+```
+
+Download the model once (864 KB):
+
+```bash
+curl -L -o models/ggml-silero-vad.bin \
+  https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
+```
+
+Measured on an 11 s clip with 6 s of silence: **2.04 s → 1.91 s**, with identical
+text. The bigger win is fewer hallucinations on quiet audio. It is off by default
+because it adds a failure mode for little gain on clean, tight clips.
+
+## Install from a DMG
+
+```bash
+./scripts/make-dmg.sh     # → build/WhisperFlow-<version>.dmg
+```
+
+The image is unsigned and not notarised, so on first launch use
+**right-click → Open**, or allow it in System Settings → Privacy & Security.
+
 ## Configuration
 
 `~/Library/Application Support/WhisperFlow/config.json`
@@ -215,6 +306,9 @@ another `.gguf` and restart.
 | `postProcessEngine` | `"rules"` | `"rules"` or `"llm"`. |
 | `postProcessMinWords` | `12` | Minimum words before the AI runs. |
 | `showOverlay` | `true` | Floating indicator on screen. |
+| `vadEnabled` | `false` | Silero VAD trims silence before transcription. |
+| `vadModelPath` | `models/ggml-silero-vad.bin` | VAD model. |
+| `replacements` | `{}` | Spoken → written word map. |
 | `llmModelPath` | `models/Qwen2.5-3B-Instruct-Q4_K_M.gguf` | Cleanup model. |
 | `llmBinaryPath` | `vendor-llama/*/llama-completion` | llama.cpp runtime. |
 | `maxRecordSeconds` | `120` | Stops on its own if you forget to release. |

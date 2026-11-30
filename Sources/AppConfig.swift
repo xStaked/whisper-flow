@@ -14,6 +14,10 @@ struct AppConfig: Codable {
     var postProcess: Bool
     var postProcessEngine: String
     var showOverlay: Bool
+    var vadEnabled: Bool
+    var vadModelPath: String
+    /// Spoken form -> written form, applied after transcription.
+    var replacements: [String: String]
     var llmBinaryPath: String
     var llmModelPath: String
     var postProcessMinWords: Int
@@ -29,6 +33,9 @@ struct AppConfig: Codable {
         postProcess: false,
         postProcessEngine: "rules",
         showOverlay: true,
+        vadEnabled: false,
+        vadModelPath: "",
+        replacements: [:],
         llmBinaryPath: "",
         llmModelPath: "",
         postProcessMinWords: 12
@@ -44,6 +51,9 @@ struct AppConfig: Codable {
          postProcess: Bool,
          postProcessEngine: String,
          showOverlay: Bool,
+         vadEnabled: Bool,
+         vadModelPath: String,
+         replacements: [String: String],
          llmBinaryPath: String,
          llmModelPath: String,
          postProcessMinWords: Int) {
@@ -57,6 +67,9 @@ struct AppConfig: Codable {
         self.postProcess = postProcess
         self.postProcessEngine = postProcessEngine
         self.showOverlay = showOverlay
+        self.vadEnabled = vadEnabled
+        self.vadModelPath = vadModelPath
+        self.replacements = replacements
         self.llmBinaryPath = llmBinaryPath
         self.llmModelPath = llmModelPath
         self.postProcessMinWords = postProcessMinWords
@@ -76,6 +89,9 @@ struct AppConfig: Codable {
         postProcess = (try? c.decode(Bool.self, forKey: .postProcess)) ?? f.postProcess
         postProcessEngine = (try? c.decode(String.self, forKey: .postProcessEngine)) ?? f.postProcessEngine
         showOverlay = (try? c.decode(Bool.self, forKey: .showOverlay)) ?? f.showOverlay
+        vadEnabled = (try? c.decode(Bool.self, forKey: .vadEnabled)) ?? f.vadEnabled
+        vadModelPath = (try? c.decode(String.self, forKey: .vadModelPath)) ?? f.vadModelPath
+        replacements = (try? c.decode([String: String].self, forKey: .replacements)) ?? f.replacements
         llmBinaryPath = (try? c.decode(String.self, forKey: .llmBinaryPath)) ?? f.llmBinaryPath
         llmModelPath = (try? c.decode(String.self, forKey: .llmModelPath)) ?? f.llmModelPath
         postProcessMinWords = (try? c.decode(Int.self, forKey: .postProcessMinWords)) ?? f.postProcessMinWords
@@ -189,6 +205,21 @@ enum Locator {
         if cfg.llmModelPath.isEmpty || !FileManager.default.fileExists(atPath: cfg.llmModelPath) {
             cfg.llmModelPath = findLlamaModel() ?? ""
         }
+
+        if cfg.vadEnabled, cfg.vadModelPath.isEmpty || !FileManager.default.fileExists(atPath: cfg.vadModelPath) {
+            cfg.vadModelPath = findVADModel() ?? ""
+        }
+    }
+
+    private static func findVADModel() -> String? {
+        let fm = FileManager.default
+        for root in searchRoots {
+            for candidate in [root.appendingPathComponent("models/ggml-silero-vad.bin"),
+                              root.appendingPathComponent("ggml-silero-vad.bin")] {
+                if fm.fileExists(atPath: candidate.path) { return candidate.path }
+            }
+        }
+        return nil
     }
 
     private static func findLlamaBinary() -> String? {

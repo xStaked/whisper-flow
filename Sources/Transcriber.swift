@@ -65,6 +65,14 @@ final class Transcriber {
         let threads = max(2, min(8, ProcessInfo.processInfo.activeProcessorCount - 2))
         args += ["-t", String(threads)]
 
+        // Silero VAD trims dead air before transcription. Whisper pads everything
+        // to a 30 s window anyway, so the win is mostly accuracy on quiet clips.
+        if config.vadEnabled,
+           !config.vadModelPath.isEmpty,
+           FileManager.default.fileExists(atPath: config.vadModelPath) {
+            args += ["--vad", "-vm", config.vadModelPath, "-vt", "0.5", "-vp", "300"]
+        }
+
         try runWhisper(args: args)
 
         guard let raw = try? String(contentsOfFile: outputBase + ".txt", encoding: .utf8) else {

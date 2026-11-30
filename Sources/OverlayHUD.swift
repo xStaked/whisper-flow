@@ -47,6 +47,25 @@ final class OverlayHUD {
         waveform?.push(CGFloat(max(0, min(1, level))))
     }
 
+    /// Hands-free mode: recording continues without holding fn.
+    func showHandsFree() {
+        ensurePanel()
+        guard let panel else { return }
+
+        isShowingRecording = true
+        startedAt = Date()
+        waveform?.isHidden = false
+        waveform?.reset()
+        timeLabel?.isHidden = false
+        statusLabel?.isHidden = true
+        iconView?.image = symbol("mic.badge.plus", tint: .systemRed)
+        timeLabel?.stringValue = "0:00"
+
+        position()
+        fadeIn(panel)
+        startTicker()
+    }
+
     func showTranscribing() {
         ensurePanel()
         guard let panel else { return }

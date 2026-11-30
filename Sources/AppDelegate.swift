@@ -115,13 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        if ProcessInfo.processInfo.environment["WHISPERFLOW_SHOW_PANEL"] == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                guard let self else { return }
-                self.panel.show(store: self.store)
-            }
-        }
-
         // Development flags used to shoot the screenshots in docs/images.
         if CommandLine.arguments.contains("--demo-hud") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -284,6 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onPress = { [weak self] in self?.beginRecording() }
         monitor.onRelease = { [weak self] in self?.finishRecording() }
         monitor.onCancel = { [weak self] in self?.cancelRecording() }
+        monitor.onHandsFreeStart = { [weak self] in self?.beginHandsFree() }
+        monitor.onHandsFreeStop = { [weak self] in self?.finishHandsFree() }
     }
 
     @discardableResult
@@ -322,7 +317,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Recording flow
 
-    private func beginRecording() {
+    /// fn held: push-to-talk. fn+Space: hands-free, fn no longer needed.
+    private func beginRecording(handsFree: Bool = false) {
+        if handsFree { monitor.setHandsFree(true) }
         Diagnostics.log("onPress: busy=\(isBusy) recording=\(recorder.isRecording) mic=\(AudioRecorder.permissionStatusDescription)")
 
         guard !isBusy, !recorder.isRecording else {
@@ -394,6 +391,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func finishRecording() {
+        if monitor.handsFreeActive {
+            Diagnostics.log("onRelease: hands-free session, ignoring the release")
+            return
+        }
         if startInFlight {
             pendingAction = .stop
             Diagnostics.log("onRelease: startup still in flight, will close when it finishes")
@@ -457,7 +458,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - Hands-free
+
+    private func beginHandsFree() {
+        Diagnostics.log("hands-free: requested")
+        if recorder.isRecording {
+            // fn+Space while already talking just stops the current take.
+            finishHandsFree()
+            return
+        }
+        beginRecording(handsFree: true)
+        if recorder.isRecording || startInFlight {
+            playSound("Pop")
+            hud.showHandsFree()
+            Diagnostics.log("hands-free: recording until fn+Space or Escape")
+        } else {
+            monitor.setHandsFree(false)
+        }
+    }
+
+    private func finishHandsFree() {
+        guard monitor.handsFreeActive else { return }
+        monitor.setHandsFree(false)
+        Diagnostics.log("hands-free: stop requested")
+        finishRecording()
+    }
+
     private func cancelRecording() {
+        if monitor.handsFreeActive {
+            monitor.setHandsFree(false)
+            recorder.cancel()
+            setState(.idle)
+            hud.hide()
+            Diagnostics.log("hands-free: cancelled")
+            return
+        }
         if startInFlight {
             pendingAction = .cancel
             Diagnostics.log("onCancel: startup still in flight, will discard")
@@ -473,7 +508,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Optional on-device cleanup. Runs on the transcription queue so it never
     /// touches the main thread or the hotkey.
     private func applyPostProcessing(_ raw: String) -> String {
-        guard config.postProcess else { return raw }
+        // Vocabulary runs first: it fixes names Whisper got wrong, and the later
+        // cleanup pass should see the corrected words.
+        let (replaced, count) = Vocabulary.apply(config.replacements, to: raw)
+        if count > 0 { Diagnostics.log("vocabulary: \(count) replacement(s)") }
+
+        guard config.postProcess else { return replaced }
+        let raw = replaced
 
         // Short commands are already fine and latency matters more there.
         let words = raw.split(whereSeparator: { $0.isWhitespace }).count

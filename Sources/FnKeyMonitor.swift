@@ -12,12 +12,25 @@ final class FnKeyMonitor {
     var onPress: (() -> Void)?
     var onRelease: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// fn+Space was pressed: start a hands-free recording.
+    var onHandsFreeStart: (() -> Void)?
+    /// fn+Space again, or Escape: stop it.
+    var onHandsFreeStop: (() -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var fnHeld = false
+    /// True while a hands-free recording runs: fn is no longer required.
+    private(set) var handsFreeActive = false
 
     private static let fnKeyCode: Int64 = 63
+    private static let spaceKeyCode: Int64 = 49
+    private static let escapeKeyCode: Int64 = 53
+
+    func setHandsFree(_ active: Bool) {
+        handsFreeActive = active
+        if active { fnHeld = false }
+    }
 
     var isRunning: Bool { tap != nil }
 
@@ -95,14 +108,31 @@ final class FnKeyMonitor {
             }
             if !holding && fnHeld {
                 fnHeld = false
-                DispatchQueue.main.async { [weak self] in self?.onRelease?() }
+                // In hands-free mode the release is expected and irrelevant.
+                if !handsFreeActive {
+                    DispatchQueue.main.async { [weak self] in self?.onRelease?() }
+                }
                 return nil
             }
             return Unmanaged.passUnretained(event)
 
         case .keyDown:
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+
+            // Escape always ends a hands-free session.
+            if handsFreeActive, code == Self.escapeKeyCode {
+                DispatchQueue.main.async { [weak self] in self?.onHandsFreeStop?() }
+                return nil
+            }
+
             if fnHeld {
-                let code = event.getIntegerValueField(.keyboardEventKeycode)
+                if code == Self.spaceKeyCode {
+                    // fn+Space: switch to hands-free. Swallow the space so it does
+                    // not type a character into the document.
+                    fnHeld = false
+                    DispatchQueue.main.async { [weak self] in self?.onHandsFreeStart?() }
+                    return nil
+                }
                 if code != Self.fnKeyCode {
                     fnHeld = false
                     DispatchQueue.main.async { [weak self] in self?.onCancel?() }
