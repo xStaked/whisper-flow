@@ -32,9 +32,15 @@ enum TranscriberError: LocalizedError {
 /// the app permanently "busy" and the hotkey would stop responding forever.
 final class Transcriber {
     private let config: AppConfig
+    private let detector: LanguageDetector
 
     init(config: AppConfig) {
         self.config = config
+        self.detector = LanguageDetector(
+            binaryPath: config.whisperBinaryPath,
+            modelPath: config.modelPath,
+            pinned: config.language
+        )
     }
 
     func transcribe(recordingAt url: URL) throws -> String {
@@ -56,9 +62,14 @@ final class Transcriber {
         try resample(input: url, output: wav16k)
 
         let outputBase = base.path
+        // Never force a language when the audio disagrees: a wrong -l makes
+        // Whisper translate instead of transcribe.
+        let language = detector.language(for: wav16k)
+        Diagnostics.log("transcribing with language=\(language)")
+
         var args = ["-m", config.modelPath,
                     "-f", wav16k.path,
-                    "-l", config.language,
+                    "-l", language,
                     "-nt", "-np",
                     "-otxt",
                     "-of", outputBase]

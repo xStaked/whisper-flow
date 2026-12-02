@@ -294,13 +294,34 @@ because it adds a failure mode for little gain on clean, tight clips.
 The image is unsigned and not notarised, so on first launch use
 **right-click → Open**, or allow it in System Settings → Privacy & Security.
 
+## Language handling
+
+**A pinned language can translate your dictation.** Give Whisper `-l es` and
+English audio, and it does not fail: it produces Spanish, translating as it goes.
+This is a well-known Whisper behaviour, not a bug, and it is why the default is
+now `"auto"`.
+
+| Setting | Behaviour |
+|---|---|
+| `"auto"` | Detect the spoken language per dictation, then transcribe in it. |
+| `"en"`, `"es"`, … | Force that language. Faster (no detection pass) but wrong audio gets translated. |
+
+Automatic mode runs `whisper-cli -dl` first (one forward pass, ~0.7 s for a 9 s
+clip) and keeps the answer for 10 minutes, so a day of dictating in one language
+pays for detection once instead of on every sentence. If detection fails it hands
+`auto` to Whisper rather than guessing.
+
+```json
+"language": "auto"
+```
+
 ## Configuration
 
 `~/Library/Application Support/WhisperFlow/config.json`
 
 | Key | Default | Notes |
 |---|---|---|
-| `language` | `"en"` | `"en"`, `"es"` or `"auto"`. `auto` costs ~1.5 s extra. |
+| `language` | `"auto"` | `"auto"` detects per dictation. A fixed code is faster but translates mismatched audio. |
 | `modelPath` | `models/ggml-large-v3-turbo-q5_0.bin` | Speech model. |
 | `postProcess` | `false` | Cleanup switch (the menu toggles it live). |
 | `postProcessEngine` | `"rules"` | `"rules"` or `"llm"`. |

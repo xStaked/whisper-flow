@@ -51,7 +51,7 @@ python3 - "$MODEL" "$WHISPER_PATH" "$FFMPEG" "$RES/runtime-defaults.json" <<'PY'
 import json, sys, os
 model, whisper, ffmpeg, out = sys.argv[1:5]
 data = {
-    "language": "en",
+    "language": "auto",
     "modelPath": model if os.path.exists(model) else "",
     "whisperBinaryPath": whisper,
     "ffmpegPath": ffmpeg or "/opt/homebrew/bin/ffmpeg",

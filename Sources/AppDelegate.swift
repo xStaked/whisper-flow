@@ -429,6 +429,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
+            // Debug aid: keep a copy of the raw audio when asked.
+            if ProcessInfo.processInfo.environment["WHISPERFLOW_KEEP_AUDIO"] == "1" {
+                let copy = Locator.supportDir.appendingPathComponent("last-recording.wav")
+                try? FileManager.default.removeItem(at: copy)
+                try? FileManager.default.copyItem(at: audioURL, to: copy)
+                Diagnostics.log("debug: kept \(copy.lastPathComponent)")
+            }
+
             do {
                 let raw = try transcriber.transcribe(recordingAt: audioURL)
                 let text = self?.applyPostProcessing(raw) ?? raw
